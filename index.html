@@ -5,6 +5,9 @@
 <title>Perch & Prosper</title>
 <meta name="claude:search" content="Perch & Prosper is a play-money fishing slot machine game. Spin five reels of cartoon lake fish on 20 lines, land three lures to drop a line from a drifting boat and hook fish for prizes, or three moons for double-pay night spins. Sunset lake look, with a catch log and paytable.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Perch">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&family=Titan+One&display=swap">
 <style>
 :root{color-scheme:light;--cream:#fff1cf;--ink:#3a1f16;--wood:#8a4a2b;--dark:#5a2c1b;--red:#d9382b;--teal:#0e5a60;--sky1:#f9b45f;--sky2:#ee7358}
@@ -28,7 +31,15 @@ canvas{display:block;width:100%;height:100%;touch-action:manipulation}
 #meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #meters div{background:var(--cream);border-radius:10px;padding:5px 8px;text-align:center;font-size:14px}
 #meters b{display:block;font:400 clamp(19px,5.4vw,28px)/1.1 "Titan One",Impact,sans-serif;font-variant-numeric:tabular-nums}
-#ctl{display:grid;grid-template-columns:52px 52px minmax(0,1fr) 72px;gap:8px;margin-top:12px}
+#bets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,1.35fr);gap:6px;margin-top:12px}
+#bets button{min-height:56px;padding:2px;border:3px solid #fff1cf;border-radius:12px;background:var(--teal);color:#fff;box-shadow:0 4px 0 #062f33;font-weight:900;font-size:13px;line-height:1.1}
+#bets b{display:block;font:400 clamp(18px,5vw,23px)/1.1 "Titan One",Impact,sans-serif}
+#bets button[aria-pressed=true]{background:#f3c75b;color:var(--ink);box-shadow:0 4px 0 #9a7420,0 0 14px #ffdf57}
+#bets #max{background:var(--red);color:#fff;box-shadow:0 4px 0 #8f1d16}
+#bets #max[aria-pressed=true]{border-color:#ffdf57;box-shadow:0 4px 0 #8f1d16,0 0 16px #ffdf57}
+#bets button:active{transform:translateY(3px)}
+#bets button:disabled{opacity:.55;cursor:default}
+#ctl{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px;margin-top:12px}
 #ctl button,#more button,dialog button{min-height:52px;border:0;border-radius:12px;background:var(--cream);box-shadow:0 4px 0 #c9a765;font-weight:900}
 #ctl button:active,#more button:active{transform:translateY(3px);box-shadow:0 1px 0 #c9a765}
 #ctl #spin{background:var(--red);color:#fff;font:400 25px/1 "Titan One",Impact,sans-serif;box-shadow:0 4px 0 #8f1d16;min-height:66px}
@@ -44,10 +55,11 @@ main>p{color:#e9f6ef;text-align:center;font-size:14px;margin:26px 0 0}
 <div id="stage"><canvas id="cv" aria-label="Slot reels"></canvas></div>
 <div id="msg" role="status">Three lures and you go fishing. Good luck!</div>
 <div id="meters"><div>Credits<b id="cr">0</b></div><div>Bet<b id="bt">0</b></div><div>Win<b id="wn">0</b></div></div>
-<div id="ctl"><button id="down" aria-label="Lower bet">−</button><button id="up" aria-label="Raise bet">+</button><button id="spin">Spin</button><button id="auto" aria-pressed="false">Auto</button></div>
+<div id="bets" role="group" aria-label="Bet and spin"></div>
+<div id="ctl"><button id="spin">Spin</button><button id="auto" aria-pressed="false">Auto</button></div>
 <div id="more"><button id="bPay">Paytable</button><button id="bLog">Catch log</button><button id="bSnd" aria-pressed="true">Sound on</button></div>
 </div>
-<p>Play credits only, with no cash value. Space bar spins and drops your line.</p>
+<p>Play credits only, with no cash value. Keyboard: space spins and drops your line, 1 to 5 pick a bet, M bets the max.</p>
 </main>
 <style>
 dialog{width:min(94vw,620px);max-height:88vh;border:5px solid var(--dark);border-radius:20px;background:var(--cream);color:var(--ink);padding:18px;overflow:auto}
@@ -342,7 +354,8 @@ const after = (t, f) => { wait = t; then = f; };
 function hud() {
   $('cr').textContent = fmt(shown); $('bt').textContent = fmt(total()); $('wn').textContent = fmt(winShown);
   const free = mode === 'idle' && !night;
-  $('down').disabled = !free || S.bet === BETS[0]; $('up').disabled = !free || S.bet === BETS.at(-1); $('practice').disabled = !free;
+  for (const k of $('bets').children) { const v = +k.dataset.v; k.disabled = !free || S.credits < (k.id ? 20 : v * 20); const on = String(S.bet === v); if (k.getAttribute('aria-pressed') !== on) k.setAttribute('aria-pressed', on); }
+  $('practice').disabled = !free;
   const b = $('spin'), lab = mode === 'lake' ? 'Drop line' : mode === 'spin' ? 'Stop' : free && S.credits < total() ? 'Refill' : 'Spin';
   if (b.textContent !== lab) b.textContent = lab;
   b.disabled = mode === 'lake' ? lake.state !== 'drift' : mode === 'show' || night > 0 && mode === 'idle';
@@ -544,10 +557,17 @@ function frame(now) {
 
 /* ---------- controls ---------- */
 const setAuto = v => { auto = v; $('auto').setAttribute('aria-pressed', v); };
-const step = d => { S.bet = BETS[Math.max(0, Math.min(BETS.length - 1, BETS.indexOf(S.bet) + d))]; save(); };
+// hot buttons: one tap sets the bet and spins. Max bets the most your credits cover.
+const hot = v => {
+  if (mode !== 'idle' || night) return;
+  const ok = BETS.filter(b => b <= v && b * 20 <= S.credits);
+  if (!ok.length || v !== BETS.at(-1) && ok.at(-1) !== v) return;
+  S.bet = ok.at(-1); save(); press();
+};
+$('bets').innerHTML = BETS.map((v, i) => i === BETS.length - 1 ? `<button id="max" data-v="${v}" aria-label="Max bet, ${v * 20}, and spin"><b>Max</b>bet ${v * 20}</button>` : `<button data-v="${v}" aria-label="Bet ${v * 20} and spin"><b>${v * 20}</b>bet</button>`).join('');
+$('bets').onclick = e => { const b = e.target.closest('button'); if (b) hot(+b.dataset.v); };
 const snd = () => { $('bSnd').textContent = S.sound ? 'Sound on' : 'Sound off'; $('bSnd').setAttribute('aria-pressed', S.sound); };
 $('spin').onclick = press; cv.onpointerdown = () => { if (mode === 'lake') press(); };
-$('up').onclick = () => step(1); $('down').onclick = () => step(-1);
 $('auto').onclick = () => { setAuto(!auto); if (auto && mode === 'idle') press(); };
 $('bSnd').onclick = () => { S.sound = !S.sound; wake(); snd(); save(); };
 const cell = s => { const k = document.createElement('canvas'); k.width = 210; k.height = 156; const g = k.getContext('2d'); g.translate(105, 78); g.scale(1.6, 1.6); icon(g, s); return k; };
@@ -556,7 +576,8 @@ $('bPay').onclick = () => { setAuto(false); $('pays').replaceChildren(...E.PAY.m
 $('bLog').onclick = () => { setAuto(false); $('log').replaceChildren(...[0, 1, 2, 3, 4].map(s => { const L = S.log[E.SYM[s]]; return row(s, E.NAME[s], L ? `${L.n} caught, best ${L.best} lb` : 'Not yet'); })); $('dLog').showModal(); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('practice').onclick = () => { $('dPay').close(); wake(); res = null; winNow = winShown = 0; startLake(3, false); };
-addEventListener('keydown', e => { if (e.code === 'Space' && !document.querySelector('dialog[open]')) { e.preventDefault(); if (!e.repeat) press(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' && !document.querySelector('dialog[open]')) { e.preventDefault(); if (!e.repeat) press(); }
+  else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]')) { const i = '12345'.indexOf(e.key); if (i >= 0) hot(BETS[i]); else if (e.key.toLowerCase() === 'm') hot(BETS.at(-1)); } });
 addEventListener('keyup', e => { if (e.code === 'Space' && !document.querySelector('dialog[open]')) e.preventDefault(); });
 const ro = new ResizeObserver(size); ro.observe(cv);
 document.fonts?.load('20px "Titan One"').then(size, () => {});
