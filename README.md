@@ -2,7 +2,9 @@
 
 An original play-money fishing slot machine for the browser. It's a nod to the cartoon fishing slots on Las Vegas floors in the 2000s, with its own name, art, math and sounds. It isn't affiliated with any slot maker or casino.
 
-**Play:** download `index.html` and open it. One file, no install. It works offline (the title font falls back to a system font).
+## [Play it now](https://hardwaremack-prog.github.io/perch-and-prosper/)
+
+Or download `index.html` and open it. One file, no install. It works offline (the title font falls back to a system font).
 
 ## How it plays
 

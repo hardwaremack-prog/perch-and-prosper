@@ -409,7 +409,7 @@ function lakeEvent(e) {
   if (e === 'snag') { sfx.snag(); msg('Uh oh, that is not a fish...'); }
   if (e === 'landed') {
     const n = g.prize * total(), nm = g.k === 'boot' ? 'An old boot' : E.NAME[E.SYM.indexOf(g.k)];
-    splashy(g.k === 'boot' ? .4 : .9); weighT = weighN = 0;
+    splashy(g.k === 'boot' ? .4 : .9); weighT = weighN = 0; flash = null;
     const tell = () => {
       if (real) pay(n);
       if (g.k !== 'boot') { const L = S.log[g.k] ??= { n: 0, best: 0 }; L.n++; L.best = Math.max(L.best, g.lb); save(); sfx.prize(g.prize); }
@@ -490,7 +490,7 @@ function drawLake() {
     if (k.k === 'boot') { c.translate(0, -8); boot(c, 2.4); c.translate(0, 8); }
     else {
       c.save(); c.translate(-12, -8); fish(c, k.k, k.k === 'sunfish' ? 30 : 44, clock, k.gold); c.restore();
-      c.save(); c.translate(24, -8); ell(c, 0, 0, 10.5, 10.5); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 1; c.stroke(); c.lineWidth = .5;   // the scale
+      c.save(); c.translate(24, -8); ell(c, 0, 0, 10.5, 10.5); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#3a1f16'; c.lineWidth = 1; c.stroke(); c.lineWidth = .5;   // the scale
       for (let i = 0; i <= 8; i++) { const a = Math.PI * (.75 + i * 1.5 / 8); c.beginPath(); c.moveTo(Math.cos(a) * 7.6, Math.sin(a) * 7.6); c.lineTo(Math.cos(a) * 9.2, Math.sin(a) * 9.2); c.stroke(); }
       const full = Math.min(1, .12 + Math.sqrt(k.prize / 75) * .88), a = Math.PI * (.75 + 1.5 * full * e) + (done ? 0 : Math.sin(clock * 30) * .06);
       c.lineWidth = 1.1; c.strokeStyle = '#d9382b'; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 7.4, Math.sin(a) * 7.4); c.stroke(); ell(c, 0, 0, 1.2, 1.2); c.fillStyle = '#d9382b'; c.fill(); c.restore();
