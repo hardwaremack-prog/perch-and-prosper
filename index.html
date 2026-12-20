@@ -62,7 +62,7 @@ dialog button.alt{background:var(--teal)}
 </style>
 <dialog id="dPay"><h2>Paytable</h2><p>Left to right on 20 lines. Prizes are for 5, 4 or 3 in a row, times your bet per line.</p><div id="pays"></div>
 <p><b>Bobber</b> is wild and stands in for any fish or gear. It lands on reels 2, 3 and 4.</p>
-<p><b>3, 4 or 5 lures</b> anywhere send you out on the lake for 3, 4 or 5 casts. The boat drifts; tap to drop your line. The first fish you touch bites. Big ones sit deep.</p>
+<p><b>3, 4 or 5 lures</b> anywhere send you out on the lake for 3, 4 or 5 casts. The boat drifts; tap to drop your line. The first fish you touch bites. Big ones sit deep. One golden fish each trip pays double, and now and then a bigger fish swallows your catch on the way up.</p>
 <p><b>3 moons</b> on reels 1, 3 and 5 start 8 night spins. More bobbers, and every line win pays double.</p>
 <button class="alt" id="practice">Practice fishing (no credits)</button><button data-x>Back to the lake</button></dialog>
 <dialog id="dLog"><h2>Catch log</h2><div id="log"></div><button data-x>Back to the lake</button></dialog>
@@ -115,15 +115,21 @@ const Engine = (() => {
     pike:     { n: 2, len: 22, h: .11, y: [50, 55], v: [12, 22], prize: [10, 20], lb: [8, 30] },
     sturgeon: { n: 1, len: 30, h: .10, y: [65, 66], v: [13, 18], prize: [30, 75], lb: [60, 190] }
   };
+  const BIGGER = { sunfish: 'walleye', perch: 'pike', walleye: 'pike' };
   class Lake {
     constructor(casts, rand = rnd) {
       Object.assign(this, { casts, rand, t: rand() * 6, state: 'drift', hook: 0, caught: null, total: 0, catches: [] });
       this.fish = Object.keys(FISH).flatMap(k => Array.from({ length: FISH[k].n }, () => this.make(k, rand() * 140 - 20)));
+      this.fish[rand() * this.fish.length | 0].gold = true;   // one golden fish a trip pays double
       this.boat = 50;
     }
     make(k, x) {
       const f = FISH[k], r = this.rand, dir = r() < .5 ? -1 : 1;
       return { k, dir, x: x ?? (dir > 0 ? -20 : 120), y: f.y[0] + r() * (f.y[1] - f.y[0]), v: f.v[0] + r() * (f.v[1] - f.v[0]), ph: r() * 6 };
+    }
+    weigh(k, gold) {
+      const s = FISH[k], q = this.rand();
+      return { k, gold, prize: Math.round(s.prize[0] + q * (s.prize[1] - s.prize[0])) * (gold ? 2 : 1), lb: +(s.lb[0] + q * (s.lb[1] - s.lb[0])).toFixed(1) };
     }
     drop() { if (this.state === 'drift' && this.casts > 0) { this.state = 'drop'; this.casts--; return true; } }
     step(dt) {                              // returns 'bite', 'snag' or 'landed' when something happens
@@ -139,13 +145,19 @@ const Engine = (() => {
           return dx * dx + dy * dy < 1;
         });
         if (i >= 0) {
-          const f = this.fish.splice(i, 1)[0], s = FISH[f.k], q = this.rand();
-          this.caught = { k: f.k, dir: f.dir, prize: Math.round(s.prize[0] + q * (s.prize[1] - s.prize[0])), lb: +(s.lb[0] + q * (s.lb[1] - s.lb[0])).toFixed(1) };
+          const f = this.fish.splice(i, 1)[0];
+          this.caught = this.weigh(f.k, f.gold); this.ft = 0;
+          // sometimes a bigger fish chases the catch and swallows it on the way up
+          this.chase = BIGGER[f.k] && this.rand() < .18 ? { k: BIGGER[f.k], at: this.hook * .45, from: this.hook, side: this.boat > 50 ? -1 : 1 } : null;
           this.state = 'reel'; return 'bite';
         }
         if (this.hook > 72) { this.caught = { k: 'boot', prize: 1, lb: 0 }; this.state = 'reel'; return 'snag'; }
       } else if (this.state === 'reel') {
-        this.hook -= (this.caught.k === 'sturgeon' ? 20 : 34) * dt;
+        this.ft = (this.ft || 0) + dt;
+        const big = { pike: 1.15, sturgeon: 1.35 }[this.caught.k] || 0;   // big fish pull back
+        this.pull = big * Math.sin(this.ft * 4.2);
+        this.hook = Math.min(72, this.hook - (big ? 25 : 34) * (1 - this.pull) * dt);
+        if (this.chase && this.hook <= this.chase.at) { this.caught = this.weigh(this.chase.k, this.caught.gold); this.chase = null; this.ft = 0; return 'steal'; }
         if (this.hook <= 0) { this.hook = 0; this.total += this.caught.prize; this.catches.push(this.caught); this.state = 'show'; return 'landed'; }
       }
     }
@@ -169,32 +181,81 @@ const BETS = [1, 2, 3, 5, 10, 25];
 if (!BETS.includes(S.bet)) S.bet = 1;
 const total = () => S.bet * 20, fmt = n => Math.round(n).toLocaleString();
 
-/* ---------- sound (all synthesised) ---------- */
-let ac;
+/* ---------- sound: every note is synthesised here, and the tunes are original ---------- */
+let ac, out, hiss;
+const wake = () => { try {
+  if (!ac) {
+    ac = new (window.AudioContext || webkitAudioContext)();
+    const squash = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = .8; out.connect(squash).connect(ac.destination);
+    hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  ac.resume();
+} catch {} };
+const on = () => S.sound && ac && out;
+const env = (t, len, vol) => { const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len); g.connect(out); return g; };
 function tone(f, at = 0, len = .12, type = 'triangle', vol = .12, to) {
-  if (!S.sound || !ac) return;
-  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  if (!on()) return;
+  const o = ac.createOscillator(), t = ac.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  o.connect(env(t, len, vol)); o.start(t); o.stop(t + len);
 }
-const wake = () => { try { ac ??= new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch {} };
-const N = n => 220 * 2 ** (n / 12), run = (a, gap, o = {}) => a.forEach((n, i) => tone(N(n), i * gap, o.len || .2, o.type, o.vol));
+function noise(at, len, vol, f, to = f, q = 1) {         // water, spray, crickets
+  if (!on()) return;
+  const n = ac.createBufferSource(), b = ac.createBiquadFilter(), t = ac.currentTime + at;
+  n.buffer = hiss; n.loop = true; b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + len);
+  n.connect(b).connect(env(t, len, vol)); n.start(t, Math.random() * .5); n.stop(t + len);
+}
+const N = n => 196 * 2 ** (n / 12), strings = {};
+function pluck(n, at = 0, vol = .4) {                   // plucked string (Karplus-Strong)
+  if (!on()) return;
+  if (!strings[n]) {
+    const sr = ac.sampleRate, buf = ac.createBuffer(1, sr * .9 | 0, sr), d = buf.getChannelData(0), p = Math.round(sr / N(n));
+    for (let i = 0; i < d.length; i++) d[i] = i < p ? Math.random() * 2 - 1 : (d[i - p] + d[i - p + 1]) * .4975;
+    for (let i = d.length - 900; i < d.length; i++) d[i] *= (d.length - i) / 900;
+    strings[n] = buf;
+  }
+  const b = ac.createBufferSource(), g = ac.createGain(); b.buffer = strings[n]; g.gain.value = vol; b.connect(g).connect(out); b.start(ac.currentTime + at);
+}
+const roll = (a, gap, vol) => a.forEach((n, i) => n === null || pluck(n, i * gap, vol));
+const strum = (a, at = 0, vol = .3) => a.forEach((n, i) => pluck(n, at + i * .018, vol));
+const splashy = v => { noise(0, .5, .5 * v, 2400, 500, .7); noise(.07, .7, .25 * v, 5000, 1500, .8); tone(260, 0, .25, 'sine', .3 * v, 70); };
 const sfx = {
-  tick: () => tone(900, 0, .025, 'square', .02),
-  stop: i => { tone(150 - i * 8, 0, .11, 'sine', .35, 60); tone(420, 0, .03, 'square', .04); },
-  lure: n => run([12 + n * 3, 19 + n * 3], .08),
-  win: big => run(big ? [3, 7, 10, 15, 10, 15, 19, 22, 27] : [10, 15, 19], .09),
-  bonus: () => run([0, 5, 9, 12, 9, 12, 17, 21, 24, 21, 24], .11, { len: .3 }),
-  plop: () => tone(700, 0, .22, 'sine', .25, 130),
-  bite: () => { tone(200, 0, .2, 'sawtooth', .1, 900); tone(1100, .16, .25); },
-  coin: () => tone(1250 + Math.random() * 300, 0, .06, 'triangle', .05),
-  snag: () => run([3, 1, -2], .16, { type: 'square', vol: .05 })
+  stop: i => { tone(150 - i * 8, 0, .11, 'sine', .4, 55); noise(0, .04, .25, 1800); pluck([0, 4, 7, 9, 12][i], 0, .35); },
+  lure: n => { for (let i = 0; i < 3; i++) tone(N(24 + n * 4 + i * 3), i * .07, .4, 'sine', .14); noise(0, .25, .12, 3000, 900); },
+  win: big => { roll(big ? [0, 4, 7, 12, 9, 12, 16, 19, 16, 19, 21, 24] : [7, 9, 12, 16], .085); strum(big ? [0, 7, 12, 16, 24] : [4, 7, 12], big ? 1.05 : .36); if (big) for (let i = 0; i < 8; i++) tone(N(31 + i % 3 * 4), .2 + i * .1, .2, 'sine', .05); },
+  bonus: () => { tone(N(0), 0, .5, 'sawtooth', .07); tone(N(7), .0, .5, 'sawtooth', .05); roll([0, 7, 12, 4, 9, 16, 7, 14, 19, 12, 16, 24], .1, .45); strum([0, 4, 7, 12, 16, 24], 1.25, .4); noise(1.3, .6, .25, 900, 4000); },
+  cast: () => { noise(0, .28, .25, 700, 4200, 2); for (let i = 0; i < 9; i++) noise(.05 + i * .025, .015, .16, 3800, 3800, 6); setTimeout(() => splashy(.5), 260); },
+  bite: () => { for (const t of [0, .11, .22]) tone(330, t, .08, 'sine', .3, 160); strum([12, 16, 19], .3, .4); },
+  steal: () => { tone(70, 0, .6, 'sawtooth', .16, 190); splashy(.8); roll([0, 3, 6, 9, 12, 15, 18, 24], .05, .4); },
+  ratchet: () => { noise(0, .018, .22, 3100, 3100, 7); tone(1500, 0, .015, 'square', .025); },
+  groan: () => tone(95, 0, .35, 'sawtooth', .05, 140),
+  tick: n => pluck(12 + n % 12, 0, .22),
+  coin: () => tone(1900 + Math.random() * 500, 0, .07, 'sine', .04),
+  snag: () => { tone(160, 0, .55, 'sawtooth', .1, 70); roll([7, 6, 5, 0], .17, .4); },
+  prize: x => { strum([0, 4, 7, 12, 16], 0, .4); if (x >= 5) roll([12, 16, 19, 24], .09); if (x >= 12) { roll([null, null, null, null, 19, 21, 24, 28, 24, 28, 31], .09); } },
+  loon: () => { tone(620, 0, .5, 'sine', .07, 880); tone(880, .48, .9, 'sine', .07, 600); }
 };
-// soft original loop while fishing: a plucked bass with a wandering tune
-let beat = 0, tuneT = 0;
-const BASS = [0, 7, 5, 7, -3, 4, 2, 7], TUNE = [12, 16, null, 19, 17, null, 16, 14, 9, 12, null, 16, 14, 11, null, 7];
-function music(dt) { tuneT -= dt; if (tuneT > 0) return; tuneT = .23; if (beat % 2 === 0) tone(N(BASS[(beat / 2) % 8] - 12), 0, .3, 'triangle', .12); const n = TUNE[beat % 16]; if (n !== null) tone(N(n), 0, .18, 'sine', .07); beat++; }
+/* Music: a picked string roll over simple chords. The reels carry the tune on from spin to spin;
+   the lake gets a bass line and melody, and it hurries when a fish is on. */
+const CH = [[0, 4, 7, 12], [5, 9, 12, 17], [7, 11, 14, 19], [0, 4, 7, 12], [9, 12, 16, 21], [5, 9, 12, 17], [7, 11, 14, 17], [0, 4, 7, 16]];
+const PICK = [0, 2, 3, 1, 2, 3, 0, 3], AIR = [16, null, 19, 21, null, 19, 16, null, 17, null, 14, 12, null, 9, 12, null, 14, 16, null, 14, 11, null, 7, null, 12, null, 16, 14, 12, null, null, null];
+let beat = 0, tuneT = 0, lakeBeat = 0;
+function music(dt) {
+  if ((tuneT -= dt) > 0) return;
+  if (mode === 'spin') { tuneT = isNight ? .13 : .105; const ch = CH[(beat >> 3) % 8]; pluck(ch[PICK[beat % 8]] + (isNight ? -3 : 0), 0, .24); if (beat % 8 === 0) pluck(ch[0] - 12, 0, .4); beat++; }
+  else if (lake && lake.state !== 'show' && lake.state !== 'done') {
+    tuneT = lake.state === 'reel' ? .115 : lake.state === 'drop' ? .15 : .17;
+    const b = lakeBeat++, ch = CH[(b >> 3) % 8], a = AIR[(b >> 1) % 32];
+    if (b % 4 === 0) pluck(ch[b % 8 ? 2 : 0] - 12, 0, .42); pluck(ch[PICK[b % 8]], 0, .13); if (b % 2 === 0 && a !== null) pluck(a, 0, .34);
+  } else tuneT = .05;
+}
+let airT = 2;                                           // lake and night air
+function ambience(dt) {
+  if ((airT -= dt) > 0 || !(lake || isNight)) return;
+  airT = .9 + Math.random() * 1.6;
+  if (isNight) { for (let i = 0; i < 4; i++) tone(4300, i * .045, .03, 'sine', .022); if (Math.random() < .12) sfx.loon(); }
+  if (lake) { noise(0, .9, .07, 500, 260, 1); if (Math.random() < .5) tone(380, .1, .09, 'sine', .07, 900); }
+}
 
 /* ---------- art ---------- */
 const LOOK = {
@@ -205,8 +266,8 @@ const LOOK = {
   sturgeon: { a: '#5d6f8c', b: '#dfe6ee', fin: '#43536d', h: .12, mark: 'scutes', m: '#b9c7da' }
 };
 const ell = (g, x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, TAU); };
-function fish(g, k, L, t = 0) {             // centred, facing right, L long
-  const s = LOOK[k], h = L * s.h, w = Math.sin(t * 9) * L * .05, long = k === 'pike' || k === 'sturgeon';
+function fish(g, k, L, t = 0, gold) {       // centred, facing right, L long
+  const s = gold ? { ...LOOK[k], a: '#f5ae00', b: '#fff6b8', fin: '#e07f00', m: '#fff6b8' } : LOOK[k], h = L * s.h, w = Math.sin(t * 9) * L * .05, long = k === 'pike' || k === 'sturgeon';
   g.save(); g.lineJoin = 'round'; g.lineWidth = L * .022; g.strokeStyle = '#2b1a16'; g.fillStyle = s.fin;
   g.beginPath(); g.moveTo(-L * .3, 0); g.quadraticCurveTo(-L * .42, -h * .3 + w, -L * .5, -L * .15 + w); g.quadraticCurveTo(-L * .43, w, -L * .5, L * (k === 'sturgeon' ? .09 : .15) + w); g.quadraticCurveTo(-L * .42, h * .3 + w, -L * .3, 0); g.fill(); g.stroke();
   const x0 = long ? -L * .27 : -L * .16, x1 = long ? -L * .08 : L * .16;
@@ -289,7 +350,7 @@ function hud() {
 function pay(n) { S.credits += n; winNow += n; save(); }
 function press() {
   wake();
-  if (mode === 'lake') { if (lake.drop()) { sfx.plop(); msg('Down she goes...'); } return; }
+  if (mode === 'lake') { if (lake.drop()) { sfx.cast(); msg('Down she goes...'); } return; }
   if (mode === 'spin') { quick = true; return; }
   if (mode !== 'idle' || night) return;
   if (S.credits < total()) {
@@ -339,21 +400,27 @@ function endLake() {
   const n = lake.total * total();
   if (real) { msg(`Day's catch: ${fmt(n)} credits!`); if (isNight) nightWin += n; } else msg(`Practice catch: ${lake.total}× your bet, if it counted.`);
   splash(50); sfx.win(true); mode = 'show';
-  after(2.2, () => { lake = null; $('stage').classList.remove('lake'); size(); advance(); });
+  after(3.2, () => { lake = null; $('stage').classList.remove('lake'); size(); advance(); });
 }
 function lakeEvent(e) {
   const g = lake.caught;
-  if (e === 'bite') { sfx.bite(); msg('Fish on! Reel it in!'); }
+  if (e === 'bite') { sfx.bite(); msg(g.gold ? 'A golden one! It pays double.' : 'Fish on! Reel it in!'); }
+  if (e === 'steal') { sfx.steal(); flash = { s: 'Bigger fish!', t: 1.4 }; msg(`A ${E.NAME[E.SYM.indexOf(g.k)].toLowerCase()} swallowed your catch!`); }
   if (e === 'snag') { sfx.snag(); msg('Uh oh, that is not a fish...'); }
   if (e === 'landed') {
     const n = g.prize * total(), nm = g.k === 'boot' ? 'An old boot' : E.NAME[E.SYM.indexOf(g.k)];
-    if (real) pay(n);
-    if (g.k !== 'boot') { const L = S.log[g.k] ??= { n: 0, best: 0 }; L.n++; L.best = Math.max(L.best, g.lb); save(); }
-    sfx.win(g.prize >= 10); if (g.prize >= 10) splash(40);
-    msg(`${nm}${g.lb ? `, ${g.lb} lb` : ''}: ${g.prize}× bet${real ? ` = ${fmt(n)}` : ''}`);
-    after(1.7, () => { lake.next(); if (lake.state === 'done') endLake(); else msg(`${lake.casts} cast${lake.casts > 1 ? 's' : ''} left. Tap to drop.`); });
+    splashy(g.k === 'boot' ? .4 : .9); weighT = weighN = 0;
+    const tell = () => {
+      if (real) pay(n);
+      if (g.k !== 'boot') { const L = S.log[g.k] ??= { n: 0, best: 0 }; L.n++; L.best = Math.max(L.best, g.lb); save(); sfx.prize(g.prize); }
+      if (g.prize >= 10) splash(40);
+      msg(`${g.gold ? 'Golden ' + nm.toLowerCase() : nm}${g.lb ? `, ${g.lb} lb` : ''}: ${g.prize}× bet${real ? ` = ${fmt(n)}` : ''}`);
+      after(1.7, () => { lake.next(); if (lake.state === 'done') endLake(); else msg(`${lake.casts} cast${lake.casts > 1 ? 's' : ''} left. Tap to drop.`); });
+    };
+    if (g.k === 'boot') tell(); else { msg('Onto the scale...'); after(WEIGH, tell); }
   }
 }
+const WEIGH = 1.15; let weighT = 0, weighN = 0, clickT = 0, lastPull = 0;
 const splash = n => { if (!calm) for (let i = 0; i < n; i++) drops.push({ x: .5 + (Math.random() - .5) * .3, y: .9, vx: (Math.random() - .5) * .9, vy: -.7 - Math.random() * .9, r: 2 + Math.random() * 5, c: ['#ffdf57', '#8fe3e6', '#fff'][i % 3] }); };
 
 /* ---------- drawing ---------- */
@@ -398,25 +465,45 @@ function drawLake() {
   c.lineCap = 'round'; c.lineWidth = 1.3; for (let i = 0; i < 15; i++) { const x = (i * 37 % 100) + 2, h = 6 + i * 5 % 11, s = Math.sin(clock * 1.4 + i) * 2; c.strokeStyle = i % 2 ? '#1d6d51' : '#2b8559'; c.beginPath(); c.moveTo(x, 74); c.quadraticCurveTo(x - s, 74 - h / 2, x + s, 74 - h); c.stroke(); }
   c.fillStyle = '#4b3b34'; c.beginPath(); c.moveTo(0, 75); for (let x = 0; x <= 100; x += 5) c.lineTo(x, 72 + Math.sin(x * .4) * 1.1); c.lineTo(100, 75); c.fill();
   c.strokeStyle = '#ffffff66'; c.lineWidth = .25; for (let i = 0; i < 12; i++) { ell(c, i * 31 % 100, 74 - (clock * 6 + i * 13) % 74, .5 + i % 3 * .25, .5 + i % 3 * .25); c.stroke(); }
-  for (const f of lake.fish) { c.save(); c.translate(f.x, f.y); c.scale(f.dir, 1); fish(c, f.k, E.FISH[f.k].len, clock + f.ph); c.restore(); }
+  for (const f of lake.fish) { c.save(); c.translate(f.x, f.y); c.scale(f.dir, 1); fish(c, f.k, E.FISH[f.k].len, clock + f.ph, f.gold);
+    if (f.gold) { c.fillStyle = '#fffbe0'; for (let i = 0; i < 4; i++) { const z = Math.max(0, Math.sin(clock * 4 + i * 1.7)) * 1.1, x = (i - 1.5) * E.FISH[f.k].len * .3, y = (i % 2 ? 1 : -1) * 2.6; c.beginPath(); for (let j = 0; j < 8; j++) c.lineTo(x + Math.cos(j * TAU / 8) * z * (j % 2 ? .35 : 1.5), y + Math.sin(j * TAU / 8) * z * (j % 2 ? .35 : 1.5)); c.fill(); } }
+    c.restore(); }
+  const q = lake.chase;
+  if (q) { const far = (lake.hook - q.at) / (q.from - q.at); c.save(); c.translate(lake.boat + q.side * (far * 75 + E.FISH[q.k].len * .45), lake.hook + 3); c.scale(-q.side, 1); fish(c, q.k, E.FISH[q.k].len * 1.1, clock * 2); c.restore(); }
   const bx = lake.boat, bob = Math.sin(clock * 2) * .5, tip = bx;
   c.strokeStyle = '#fff'; c.lineWidth = .35; c.beginPath(); c.moveTo(tip, -9 + bob); c.lineTo(tip, lake.hook + (lake.hook ? 0 : 1)); c.stroke();
   c.save(); c.translate(tip, lake.hook + (lake.hook ? 0 : 1));
   const k = lake.caught;
-  if (k && lake.state !== 'show') { if (k.k === 'boot') boot(c, 1); else { c.rotate(-Math.PI / 2 + Math.sin(clock * 16) * .14); const L = E.FISH[k.k].len; c.translate(-L * .46, 0); fish(c, k.k, L, clock * 2); } }
+  if (k && lake.state !== 'show') { if (k.k === 'boot') boot(c, 1); else { c.rotate(-Math.PI / 2 + Math.sin(clock * 16) * .14); const L = E.FISH[k.k].len; c.translate(-L * .46, 0); fish(c, k.k, L, clock * 2, k.gold); } }
   else { c.strokeStyle = '#ffe9a0'; c.lineWidth = .7; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 2); c.arc(-1.1, 2, 1.1, 0, Math.PI); c.stroke(); ell(c, 0, -.5, 1.2, 1.2); c.fillStyle = '#e8467c'; c.fill(); }
   c.restore();
   // boat and angler, rod tip over the line
   c.save(); c.translate(bx - 13, bob); c.strokeStyle = '#2b1a16'; c.lineWidth = .6; c.lineJoin = 'round';
-  c.save(); c.lineWidth = .7; c.beginPath(); c.moveTo(2, -5); c.quadraticCurveTo(8, -12, 13, -9); c.stroke(); c.restore();
+  c.save(); c.lineWidth = .7; c.beginPath(); c.moveTo(2, -5); { const b = lake.state === 'reel' ? 2.2 + 1.2 * (lake.pull || 0) + Math.sin(clock * 22) * .3 : 0; c.quadraticCurveTo(7 + b * .6, -12 - b * 1.6, 13, -9); } c.stroke(); c.restore();
   box(c, -3.5, -7.5, 5.6, 7, 1.6, '#e2a02b'); c.beginPath(); c.moveTo(-1, -5.5); c.lineTo(3, -4.8); c.lineWidth = 1.9; c.stroke(); c.lineWidth = 1; c.strokeStyle = '#e2a02b'; c.stroke(); c.strokeStyle = '#2b1a16'; c.lineWidth = .6;
   ell(c, -.4, -9.6, 2.6, 2.6); c.fillStyle = '#c98a63'; c.fill(); c.stroke(); c.beginPath(); c.arc(-.4, -10.2, 2.8, Math.PI, 0); c.lineTo(4.4, -9.8); c.closePath(); c.fillStyle = '#2c8c86'; c.fill(); c.stroke(); ell(c, 1, -9, .35, .35); c.fillStyle = '#111'; c.fill();
   c.beginPath(); c.moveTo(-11, -2.4); c.lineTo(10.5, -2.4); c.quadraticCurveTo(8, 3, 4, 3); c.lineTo(-9, 3); c.closePath(); c.fillStyle = '#d9382b'; c.fill(); c.stroke(); c.fillStyle = '#fff1cf'; c.fillRect(-10, -1, 19, 1);
   c.restore();
   if (k && lake.state === 'show') {
-    c.save(); c.translate(50, 34); box(c, -36, -18, 72, 36, 4, '#fff1cf'); c.translate(0, -5);
-    if (k.k === 'boot') boot(c, 2.2); else fish(c, k.k, k.k === 'sunfish' ? 32 : 52, clock);
-    c.translate(0, 19); c.textAlign = 'center'; c.fillStyle = '#d9382b'; c.font = '400 8px "Titan One",Impact,sans-serif'; c.fillText(`${k.prize}× bet`, 0, 0); c.restore();
+    const u2 = Math.min(1, weighT / WEIGH), e = 1 - (1 - u2) ** 2.4, done = k.k === 'boot' || u2 >= 1;
+    c.save(); c.translate(50, 33); box(c, -37, -23, 74, 46, 4, k.gold ? '#ffe892' : '#fff1cf'); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    if (k.k === 'boot') { c.translate(0, -8); boot(c, 2.4); c.translate(0, 8); }
+    else {
+      c.save(); c.translate(-12, -8); fish(c, k.k, k.k === 'sunfish' ? 30 : 44, clock, k.gold); c.restore();
+      c.save(); c.translate(24, -8); ell(c, 0, 0, 10.5, 10.5); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 1; c.stroke(); c.lineWidth = .5;   // the scale
+      for (let i = 0; i <= 8; i++) { const a = Math.PI * (.75 + i * 1.5 / 8); c.beginPath(); c.moveTo(Math.cos(a) * 7.6, Math.sin(a) * 7.6); c.lineTo(Math.cos(a) * 9.2, Math.sin(a) * 9.2); c.stroke(); }
+      const full = Math.min(1, .12 + Math.sqrt(k.prize / 75) * .88), a = Math.PI * (.75 + 1.5 * full * e) + (done ? 0 : Math.sin(clock * 30) * .06);
+      c.lineWidth = 1.1; c.strokeStyle = '#d9382b'; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * 7.4, Math.sin(a) * 7.4); c.stroke(); ell(c, 0, 0, 1.2, 1.2); c.fillStyle = '#d9382b'; c.fill(); c.restore();
+      c.fillStyle = '#3a1f16'; c.font = '900 4.6px Nunito,sans-serif'; c.fillText(`${(k.lb * e).toFixed(1)} lb`, 24, 8);
+    }
+    c.fillStyle = '#d9382b'; c.font = '400 9px "Titan One",Impact,sans-serif'; c.fillText(done ? `${k.prize}× bet` : 'Weighing...', 0, 18.5);
+    c.restore();
+  }
+  if (lake.state === 'done') {
+    c.save(); c.translate(50, 33); box(c, -42, -27, 84, 54, 4, '#fff1cf'); c.textAlign = 'center'; c.fillStyle = '#3a1f16'; c.font = '400 7px "Titan One",Impact,sans-serif'; c.fillText("Today's catch", 0, -17);
+    const n = lake.catches.length, w = 78 / Math.max(n, 3); c.lineWidth = .5; c.strokeStyle = '#8a4a2b'; c.beginPath(); c.moveTo(-40, -12); c.quadraticCurveTo(0, -9, 40, -12); c.stroke();
+    lake.catches.forEach((f, i) => { c.save(); c.translate((i - (n - 1) / 2) * w, -1); if (f.k === 'boot') boot(c, 1.5); else fish(c, f.k, Math.min(w * .92, 23), clock + i, f.gold); c.fillStyle = '#3a1f16'; c.font = '900 4.6px Nunito,sans-serif'; c.fillText(`${f.prize}×`, 0, 11); c.restore(); });
+    c.fillStyle = '#d9382b'; c.font = '400 10px "Titan One",Impact,sans-serif'; c.fillText(`${lake.total}× bet`, 0, 22); c.restore();
   }
   c.translate(0, -sky); for (let i = 0; i < lake.casts; i++) { c.save(); c.translate(5 + i * 6.5, 6); c.lineWidth = .4; c.strokeStyle = '#2b1a16'; bobber(c, 2.1); c.restore(); }
   c.restore();
@@ -431,15 +518,19 @@ function frame(now) {
   if (mode === 'spin') {
     reels.forEach((r, i) => {
       if (r.done) return;
-      const b = Math.floor(r.pos); r.t += dt * (quick ? 3 : 1);
+      r.t += dt * (quick ? 3 : 1);
       const x = Math.min(1, r.t / r.T); r.pos = r.from - r.dist * (1 - (1 - x) ** 1.7) + strips()[i].length * 4;
-      if (Math.floor(r.pos) !== b && i === reels.findIndex(q => !q.done)) sfx.tick();
+      
       if (x === 1) { r.done = true; r.pos = res.stops[i]; r.kick = 0; sfx.stop(i); if (res.grid[i].includes(E.LURE)) sfx.lure(r.seen); }
     });
     if (reels.every(r => r.done)) { showT = 0; settle(); }
   }
   reels.forEach(r => r.kick = (r.kick || 0) + dt);
-  if (lake) { music(dt); for (let i = 0; i < 2; i++) { const e = lake.step(dt / 2); if (e) lakeEvent(e); } }
+  music(dt); ambience(dt);
+  if (lake) {
+    if (lake.state === 'show') { weighT += dt; const n = Math.min(1, weighT / WEIGH) ** .6 * 14 | 0; if (n > weighN && lake.caught.k !== 'boot') { weighN = n; sfx.tick(n); } }
+    if (lake.state === 'reel') { const pl = lake.pull || 0; if ((clickT -= dt) < 0 && pl < 1) { clickT = .05 + Math.max(0, pl) * .12; sfx.ratchet(); } if (pl > 1 && lastPull <= 1) sfx.groan(); lastPull = pl; }
+    for (let i = 0; i < 2; i++) { const e = lake.step(dt / 2); if (e) lakeEvent(e); } }
   // counters roll up
   if (shown !== S.credits) { const d = S.credits - shown; shown = Math.abs(d) < 2 ? S.credits : shown + d * Math.min(1, dt * 6); if ((coinT -= dt) < 0 && d > 2) { coinT = .06; sfx.coin(); } }
   if (winShown !== winNow) { const d = winNow - winShown; winShown = Math.abs(d) < 2 ? winNow : winShown + d * Math.min(1, dt * 6); }
