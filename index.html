@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Perch & Prosper</title>
+<meta name="claude:search" content="Perch & Prosper is a play-money fishing slot machine game. Spin five reels of cartoon lake fish on 20 lines, land three lures to drop a line from a drifting boat and hook fish for prizes, or three moons for double-pay night spins. Sunset lake look, with a catch log and paytable.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&family=Titan+One&display=swap">
+<style>
+:root{color-scheme:light;--cream:#fff1cf;--ink:#3a1f16;--wood:#8a4a2b;--dark:#5a2c1b;--red:#d9382b;--teal:#0e5a60;--sky1:#f9b45f;--sky2:#ee7358}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:linear-gradient(var(--sky1),var(--sky2) 46%,#0e6a70 46.2%,#083c44);color:var(--ink);font:700 16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;transition:background .5s}
+body.night{--sky1:#1b1e56;--sky2:#5a3b86}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{width:min(100%,860px);margin:auto;padding:10px 10px 28px}
+h1{margin:0 auto -8px;width:fit-content;position:relative;z-index:1;padding:8px 26px 12px;background:var(--red);color:var(--cream);font:400 clamp(27px,7vw,46px)/1.05 "Titan One",Impact,sans-serif;border:4px solid var(--cream);border-radius:18px;box-shadow:0 5px 0 #8f1d16;text-shadow:0 3px 0 #8f1d16}
+#cab{background:repeating-linear-gradient(var(--wood) 0 46px,#7a3f24 46px 49px);border:5px solid var(--dark);border-radius:26px;padding:20px 12px 14px;box-shadow:0 12px 0 #32150c}
+#stage{position:relative;margin:auto;aspect-ratio:5/3;border:5px solid #f3c75b;border-radius:14px;overflow:hidden;background:var(--teal)}
+#stage.lake{aspect-ratio:10/9;max-width:58vh}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+#msg{margin:10px 0;min-height:44px;display:grid;place-items:center;text-align:center;background:#12363a;color:#ffe9a8;border-radius:10px;padding:6px 10px;font-weight:900;font-size:17px;line-height:1.2}
+#meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#meters div{background:var(--cream);border-radius:10px;padding:5px 8px;text-align:center;font-size:14px}
+#meters b{display:block;font:400 clamp(19px,5.4vw,28px)/1.1 "Titan One",Impact,sans-serif;font-variant-numeric:tabular-nums}
+#ctl{display:grid;grid-template-columns:52px 52px minmax(0,1fr) 72px;gap:8px;margin-top:12px}
+#ctl button,#more button,dialog button{min-height:52px;border:0;border-radius:12px;background:var(--cream);box-shadow:0 4px 0 #c9a765;font-weight:900}
+#ctl button:active,#more button:active{transform:translateY(3px);box-shadow:0 1px 0 #c9a765}
+#ctl #spin{background:var(--red);color:#fff;font:400 25px/1 "Titan One",Impact,sans-serif;box-shadow:0 4px 0 #8f1d16;min-height:66px}
+#ctl button:disabled{opacity:.5;cursor:default}
+#auto[aria-pressed=true]{background:#f3c75b!important}
+#more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+#more button{min-height:44px}
+main>p{color:#e9f6ef;text-align:center;font-size:14px;margin:26px 0 0}
+</style>
+<main>
+<h1>Perch &amp; Prosper</h1>
+<div id="cab">
+<div id="stage"><canvas id="cv" aria-label="Slot reels"></canvas></div>
+<div id="msg" role="status">Three lures and you go fishing. Good luck!</div>
+<div id="meters"><div>Credits<b id="cr">0</b></div><div>Bet<b id="bt">0</b></div><div>Win<b id="wn">0</b></div></div>
+<div id="ctl"><button id="down" aria-label="Lower bet">−</button><button id="up" aria-label="Raise bet">+</button><button id="spin">Spin</button><button id="auto" aria-pressed="false">Auto</button></div>
+<div id="more"><button id="bPay">Paytable</button><button id="bLog">Catch log</button><button id="bSnd" aria-pressed="true">Sound on</button></div>
+</div>
+<p>Play credits only, with no cash value. Space bar spins and drops your line.</p>
+</main>
+<style>
+dialog{width:min(94vw,620px);max-height:88vh;border:5px solid var(--dark);border-radius:20px;background:var(--cream);color:var(--ink);padding:18px;overflow:auto}
+dialog::backdrop{background:#062a30cc}
+dialog h2{font:400 27px/1.1 "Titan One",Impact,sans-serif;margin:0 0 10px}
+dialog p{margin:8px 0}
+dialog button{width:100%;min-height:48px;margin-top:10px;background:var(--red);color:#fff;box-shadow:none}
+dialog button.alt{background:var(--teal)}
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;font-size:15px;align-items:center;border-top:2px solid #ecd39d;padding:4px 0}
+.row canvas{width:60px;height:45px}
+.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<dialog id="dPay"><h2>Paytable</h2><p>Left to right on 20 lines. Prizes are for 5, 4 or 3 in a row, times your bet per line.</p><div id="pays"></div>
+<p><b>Bobber</b> is wild and stands in for any fish or gear. It lands on reels 2, 3 and 4.</p>
+<p><b>3, 4 or 5 lures</b> anywhere send you out on the lake for 3, 4 or 5 casts. The boat drifts; tap to drop your line. The first fish you touch bites. Big ones sit deep.</p>
+<p><b>3 moons</b> on reels 1, 3 and 5 start 8 night spins. More bobbers, and every line win pays double.</p>
+<button class="alt" id="practice">Practice fishing (no credits)</button><button data-x>Back to the lake</button></dialog>
+<dialog id="dLog"><h2>Catch log</h2><div id="log"></div><button data-x>Back to the lake</button></dialog>
+
+<script id="engine">
+/* Game rules and math. No drawing in here, so test/sim.js can run it under Node. */
+const Engine = (() => {
+  const SYM = ['sturgeon','pike','walleye','perch','sunfish','box','mug','worms','wild','lure','moon'];
+  const NAME = ['Sturgeon','Northern pike','Walleye','Yellow perch','Sunfish','Tackle box','Thermos','Worm can','Bobber','Lure','Moon'];
+  const [WILD, LURE, MOON] = [8, 9, 10];
+  // pay for 3, 4, 5 of a kind, times the bet per line
+  const PAY = [[50,200,1000],[30,120,500],[20,75,300],[15,50,200],[10,40,150],[10,30,100],[6,25,80],[6,20,60]];
+  const LINES = ['11111','00000','22222','01210','21012','00122','22100','10001','12221','01110',
+    '21112','10101','12121','01010','21212','11011','11211','02020','20202','02220'].map(s => [...s].map(Number));
+  // how many of each symbol sit on each reel strip
+  const DAY = [[2,3,4,5,5,6,7,7,0,2,3],[2,3,4,5,6,6,6,7,2,1,0],[2,3,4,5,5,6,7,6,3,2,3],[2,3,4,5,6,6,6,7,3,1,0],[2,3,4,5,5,6,7,7,0,2,3]];
+  const NIGHT = [[2,3,4,5,5,6,7,7,0,1,0],[2,3,4,5,6,6,6,7,4,1,0],[2,3,4,5,5,6,7,6,4,1,0],[2,3,4,5,6,6,6,7,4,1,0],[2,3,4,5,5,6,7,7,0,1,0]];
+  function strip(counts, seed) {            // fixed shuffle, specials kept apart
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const a = counts.flatMap((n, s) => Array(n).fill(s));
+    const bad = () => a.findIndex((s, i) => s >= WILD && [1, 2].some(d => a[(i + d) % a.length] >= WILD));
+    for (let i = a.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; }
+    for (let i; (i = bad()) >= 0;) { const j = r() * a.length | 0; [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const day = DAY.map((c, i) => strip(c, 101 + i * 7)), night = NIGHT.map((c, i) => strip(c, 907 + i * 11));
+  const rnd = () => { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] / 4294967296; };
+
+  function spin(isNight, rand = rnd) {
+    const strips = isNight ? night : day;
+    const stops = strips.map(s => rand() * s.length | 0);
+    const grid = strips.map((s, i) => [0, 1, 2].map(r => s[(stops[i] + r) % s.length]));
+    const wins = [];
+    LINES.forEach((ln, li) => {
+      const first = grid[0][ln[0]];
+      if (first >= WILD) return;
+      let n = 1;
+      while (n < 5 && (grid[n][ln[n]] === first || grid[n][ln[n]] === WILD)) n++;
+      if (n >= 3) wins.push({ line: li, n, sym: first, pay: PAY[first][n - 3] * (isNight ? 2 : 1) });
+    });
+    const count = s => grid.flat().filter(x => x === s).length;
+    return { stops, grid, wins, pay: wins.reduce((a, w) => a + w.pay, 0), lures: count(LURE), moons: count(MOON) };
+  }
+
+  // Lake: 100 wide, 74 deep. Prizes are multiples of the total bet.
+  const FISH = {
+    sunfish:  { n: 3, len: 10, h: .30, y: [9, 20],  v: [9, 16],  prize: [1, 3],   lb: [.2, 1.5] },
+    perch:    { n: 3, len: 11, h: .18, y: [21, 31], v: [10, 18], prize: [2, 5],   lb: [.4, 2.5] },
+    walleye:  { n: 2, len: 17, h: .15, y: [36, 43], v: [10, 17], prize: [5, 10],  lb: [3, 13] },
+    pike:     { n: 2, len: 22, h: .11, y: [50, 55], v: [12, 22], prize: [10, 20], lb: [8, 30] },
+    sturgeon: { n: 1, len: 30, h: .10, y: [65, 66], v: [13, 18], prize: [30, 75], lb: [60, 190] }
+  };
+  class Lake {
+    constructor(casts, rand = rnd) {
+      Object.assign(this, { casts, rand, t: rand() * 6, state: 'drift', hook: 0, caught: null, total: 0, catches: [] });
+      this.fish = Object.keys(FISH).flatMap(k => Array.from({ length: FISH[k].n }, () => this.make(k, rand() * 140 - 20)));
+      this.boat = 50;
+    }
+    make(k, x) {
+      const f = FISH[k], r = this.rand, dir = r() < .5 ? -1 : 1;
+      return { k, dir, x: x ?? (dir > 0 ? -20 : 120), y: f.y[0] + r() * (f.y[1] - f.y[0]), v: f.v[0] + r() * (f.v[1] - f.v[0]), ph: r() * 6 };
+    }
+    drop() { if (this.state === 'drift' && this.casts > 0) { this.state = 'drop'; this.casts--; return true; } }
+    step(dt) {                              // returns 'bite', 'snag' or 'landed' when something happens
+      for (const f of this.fish) {
+        f.x += f.dir * f.v * dt;
+        if (f.x > 120) f.x = -20; else if (f.x < -20) f.x = 120;
+      }
+      if (this.state === 'drift') { this.t += dt; this.boat = 50 + 37 * Math.sin(this.t * .95); }
+      else if (this.state === 'drop') {
+        this.hook += 44 * dt;
+        const i = this.fish.findIndex(f => {
+          const s = FISH[f.k], dx = (this.boat - f.x) / (s.len * .46), dy = (this.hook - f.y) / (s.len * s.h + 1);
+          return dx * dx + dy * dy < 1;
+        });
+        if (i >= 0) {
+          const f = this.fish.splice(i, 1)[0], s = FISH[f.k], q = this.rand();
+          this.caught = { k: f.k, dir: f.dir, prize: Math.round(s.prize[0] + q * (s.prize[1] - s.prize[0])), lb: +(s.lb[0] + q * (s.lb[1] - s.lb[0])).toFixed(1) };
+          this.state = 'reel'; return 'bite';
+        }
+        if (this.hook > 72) { this.caught = { k: 'boot', prize: 1, lb: 0 }; this.state = 'reel'; return 'snag'; }
+      } else if (this.state === 'reel') {
+        this.hook -= (this.caught.k === 'sturgeon' ? 20 : 34) * dt;
+        if (this.hook <= 0) { this.hook = 0; this.total += this.caught.prize; this.catches.push(this.caught); this.state = 'show'; return 'landed'; }
+      }
+    }
+    next() { if (FISH[this.caught.k]) this.fish.push(this.make(this.caught.k)); this.caught = null; this.state = this.casts ? 'drift' : 'done'; }
+  }
+  return { SYM, NAME, PAY, LINES, WILD, LURE, MOON, day, night, spin, Lake, FISH, NIGHT_SPINS: 8 };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+</script>
+
+<script>
+{
+const E = Engine, $ = i => document.getElementById(i), cv = $('cv'), c = cv.getContext('2d'), TAU = Math.PI * 2;
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- saved state ---------- */
+const S = { credits: 2000, bet: 1, sound: true, log: {} };
+try { Object.assign(S, JSON.parse(localStorage.getItem('perch-prosper') || '{}')); } catch {}
+const save = () => { try { localStorage.setItem('perch-prosper', JSON.stringify(S)); } catch {} };
+const BETS = [1, 2, 3, 5, 10, 25];
+if (!BETS.includes(S.bet)) S.bet = 1;
+const total = () => S.bet * 20, fmt = n => Math.round(n).toLocaleString();
+
+/* ---------- sound (all synthesised) ---------- */
+let ac;
+function tone(f, at = 0, len = .12, type = 'triangle', vol = .12, to) {
+  if (!S.sound || !ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+const wake = () => { try { ac ??= new (window.AudioContext || webkitAudioContext)(); ac.resume(); } catch {} };
+const N = n => 220 * 2 ** (n / 12), run = (a, gap, o = {}) => a.forEach((n, i) => tone(N(n), i * gap, o.len || .2, o.type, o.vol));
+const sfx = {
+  tick: () => tone(900, 0, .025, 'square', .02),
+  stop: i => { tone(150 - i * 8, 0, .11, 'sine', .35, 60); tone(420, 0, .03, 'square', .04); },
+  lure: n => run([12 + n * 3, 19 + n * 3], .08),
+  win: big => run(big ? [3, 7, 10, 15, 10, 15, 19, 22, 27] : [10, 15, 19], .09),
+  bonus: () => run([0, 5, 9, 12, 9, 12, 17, 21, 24, 21, 24], .11, { len: .3 }),
+  plop: () => tone(700, 0, .22, 'sine', .25, 130),
+  bite: () => { tone(200, 0, .2, 'sawtooth', .1, 900); tone(1100, .16, .25); },
+  coin: () => tone(1250 + Math.random() * 300, 0, .06, 'triangle', .05),
+  snag: () => run([3, 1, -2], .16, { type: 'square', vol: .05 })
+};
+// soft original loop while fishing: a plucked bass with a wandering tune
+let beat = 0, tuneT = 0;
+const BASS = [0, 7, 5, 7, -3, 4, 2, 7], TUNE = [12, 16, null, 19, 17, null, 16, 14, 9, 12, null, 16, 14, 11, null, 7];
+function music(dt) { tuneT -= dt; if (tuneT > 0) return; tuneT = .23; if (beat % 2 === 0) tone(N(BASS[(beat / 2) % 8] - 12), 0, .3, 'triangle', .12); const n = TUNE[beat % 16]; if (n !== null) tone(N(n), 0, .18, 'sine', .07); beat++; }
+
+/* ---------- art ---------- */
+const LOOK = {
+  sunfish:  { a: '#f08a24', b: '#ffd75e', fin: '#2f8f9a', h: .34, mark: 'ear' },
+  perch:    { a: '#d9a514', b: '#fff0a0', fin: '#f2622e', h: .21, mark: 'bars', m: '#5c6b1c' },
+  walleye:  { a: '#7d8a35', b: '#f6e6a4', fin: '#b98a35', h: .18, mark: 'flecks', m: '#4b5520' },
+  pike:     { a: '#3f8a50', b: '#e3f0b0', fin: '#c9572f', h: .135, mark: 'spots', m: '#d9eb8e' },
+  sturgeon: { a: '#5d6f8c', b: '#dfe6ee', fin: '#43536d', h: .12, mark: 'scutes', m: '#b9c7da' }
+};
+const ell = (g, x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, TAU); };
+function fish(g, k, L, t = 0) {             // centred, facing right, L long
+  const s = LOOK[k], h = L * s.h, w = Math.sin(t * 9) * L * .05, long = k === 'pike' || k === 'sturgeon';
+  g.save(); g.lineJoin = 'round'; g.lineWidth = L * .022; g.strokeStyle = '#2b1a16'; g.fillStyle = s.fin;
+  g.beginPath(); g.moveTo(-L * .3, 0); g.quadraticCurveTo(-L * .42, -h * .3 + w, -L * .5, -L * .15 + w); g.quadraticCurveTo(-L * .43, w, -L * .5, L * (k === 'sturgeon' ? .09 : .15) + w); g.quadraticCurveTo(-L * .42, h * .3 + w, -L * .3, 0); g.fill(); g.stroke();
+  const x0 = long ? -L * .27 : -L * .16, x1 = long ? -L * .08 : L * .16;
+  g.beginPath(); g.moveTo(x0, -h * .6);
+  for (let i = 0; i <= 4; i++) g.lineTo(x0 + (x1 - x0) * (i + .4) / 4.6, -h * (i % 2 ? 1.2 : 1.6));
+  g.lineTo(x1 + L * .04, -h * .6); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(-L * .16, h * .5); g.lineTo(-L * .22, h * 1.45); g.lineTo(-L * .03, h * .7); g.fill(); g.stroke();
+  const body = () => {
+    g.beginPath(); g.moveTo(-L * .36, 0);
+    if (long) { g.bezierCurveTo(-L * .2, -h * 1.1, L * .15, -h * 1.15, L * .3, -h * .6); g.quadraticCurveTo(L * .42, -h * .35, L * .5, k === 'pike' ? 0 : -h * .15); g.quadraticCurveTo(L * .42, h * .6, L * .28, h * .75); g.bezierCurveTo(L * .1, h * 1.1, -L * .2, h * .9, -L * .36, 0); }
+    else { g.bezierCurveTo(-L * .18, -h * 1.3, L * .24, -h * 1.35, L * .46, -h * .05); g.quadraticCurveTo(L * .47, h * .2, L * .4, h * .35); g.bezierCurveTo(L * .2, h * 1.35, -L * .18, h * 1.2, -L * .36, 0); }
+  };
+  const gr = g.createLinearGradient(0, -h, 0, h); gr.addColorStop(.2, s.a); gr.addColorStop(.85, s.b);
+  body(); g.fillStyle = gr; g.fill(); g.save(); g.clip(); g.fillStyle = s.m;
+  if (s.mark === 'bars') for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(-L * .25 + i * L * .1, -h * 1.2); g.lineTo(-L * .19 + i * L * .1, -h * 1.2); g.lineTo(-L * .215 + i * L * .1, h * .4); g.fill(); }
+  if (s.mark === 'spots') for (let i = 0; i < 16; i++) { ell(g, -L * .28 + i * L * .033, h * (-.55 + (i * 7 % 5) * .24), L * .014, L * .009); g.fill(); }
+  if (s.mark === 'flecks') for (let i = 0; i < 14; i++) { ell(g, -L * .27 + i * L * .035, h * (-.75 + (i * 5 % 4) * .28), L * .02, L * .011, .5); g.fill(); }
+  if (s.mark === 'scutes') for (let i = 0; i < 9; i++) { const x = -L * .28 + i * L * .062; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + L * .022, -h * .28); g.lineTo(x + L * .044, 0); g.lineTo(x + L * .022, h * .28); g.fill(); }
+  g.restore(); body(); g.stroke();
+  if (s.mark === 'ear') { ell(g, L * .12, 0, L * .05, L * .035); g.fillStyle = '#16394a'; g.fill(); g.strokeStyle = '#2f8f9a'; for (const d of [-.1, .1, .28]) { g.beginPath(); g.moveTo(L * .2, h * d); g.lineTo(L * .36, h * (d + .12)); g.stroke(); } g.strokeStyle = '#2b1a16'; }
+  g.fillStyle = s.fin; g.save(); g.translate(L * .06, h * .4); g.rotate(.35 + Math.sin(t * 6) * .25); ell(g, -L * .06, 0, L * .075, L * .03); g.fill(); g.stroke(); g.restore();
+  const er = Math.max(L * .045, h * .24), ex = L * (long ? .3 : .28), ey = -h * .32;
+  ell(g, ex, ey, er, er); g.fillStyle = k === 'walleye' ? '#eafcff' : '#fff'; g.fill(); g.stroke(); ell(g, ex + er * .25, ey, er * .5, er * .5); g.fillStyle = '#1b1210'; g.fill(); ell(g, ex + er * .4, ey - er * .2, er * .16, er * .16); g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); const mx = L * (long ? .46 : .43); g.moveTo(mx, h * (long ? .08 : .12)); g.quadraticCurveTo(mx - L * .05, h * .42, mx - L * .12, h * .28); g.stroke();
+  if (k === 'sturgeon') for (const d of [0, .025]) { g.beginPath(); g.moveTo(L * (.41 + d), h * .3); g.lineTo(L * (.4 + d), h * 1.05); g.stroke(); }
+  g.restore();
+}
+const box = (g, x, y, w, h, r, f) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = f; g.fill(); g.stroke(); };
+function bobber(g, r) {
+  g.beginPath(); g.moveTo(0, -r * 1.75); g.lineTo(0, r * 1.6); g.stroke();
+  ell(g, 0, 0, r, r); g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); g.arc(0, 0, r, Math.PI, 0); g.fillStyle = '#e2362a'; g.fill(); g.fillStyle = '#2b1a16'; g.fillRect(-r, -r * .1, r * 2, r * .2);
+  ell(g, 0, 0, r, r); g.stroke(); ell(g, -r * .4, -r * .5, r * .22, r * .13, -.6); g.fillStyle = '#ffffffcc'; g.fill();
+}
+function icon(g, s, t = 0) {                // 100x100 cell, centred at 0,0
+  g.save(); g.lineWidth = 2.4; g.strokeStyle = '#2b1a16'; g.lineJoin = g.lineCap = 'round';
+  const k = E.SYM[s];
+  if (LOOK[k]) { g.rotate(-.12 + Math.sin(t * 5) * .06); fish(g, k, k === 'sunfish' ? 78 : 90, t); }
+  else if (k === 'box') {
+    box(g, -34, -8, 68, 36, 5, '#2c8c86'); box(g, -37, -19, 74, 14, 5, '#3fb0a5');
+    g.lineWidth = 5; g.beginPath(); g.arc(0, -19, 13, Math.PI, 0); g.stroke(); g.lineWidth = 2.4; box(g, -8, -11, 16, 13, 3, '#f3c75b');
+  } else if (k === 'mug') {
+    box(g, -17, -22, 34, 56, 7, '#c8402f'); g.fillStyle = '#fff1cf'; g.fillRect(-16, -6, 32, 14); box(g, -14, -36, 28, 15, 5, '#dfe6ea');
+    g.lineWidth = 5; g.beginPath(); g.moveTo(17, -14); g.quadraticCurveTo(34, -12, 31, 6); g.quadraticCurveTo(29, 20, 17, 20); g.stroke();
+  } else if (k === 'worms') {
+    g.lineWidth = 10; for (const [x, d] of [[-13, -1], [3, 1], [15, 1]]) { g.strokeStyle = '#2b1a16'; for (const w of [10, 6.5]) { g.lineWidth = w; g.beginPath(); g.moveTo(x, 4); g.bezierCurveTo(x - 10 * d, -14, x + 13 * d, -18, x + 5 * d, -33 + Math.sin(t * 6 + x) * 3); g.stroke(); g.strokeStyle = '#ee8f86'; } }
+    g.strokeStyle = '#2b1a16'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-28, -4); g.lineTo(28, -4); g.lineTo(23, 35); g.lineTo(-23, 35); g.closePath(); g.fillStyle = '#b4bec2'; g.fill(); g.stroke();
+    g.beginPath(); for (const y of [7, 25]) { g.moveTo(-26, y); g.lineTo(26, y); } g.stroke();
+  } else if (k === 'wild') {
+    g.translate(0, -7 + Math.sin(t * 5) * 3); bobber(g, 23); g.translate(0, 34);
+    g.font = '400 22px "Titan One",Impact,sans-serif'; g.textAlign = 'center'; g.lineWidth = 6; g.strokeText('WILD', 0, 10); g.fillStyle = '#ffdf57'; g.fillText('WILD', 0, 10);
+  } else if (k === 'lure') {
+    g.rotate(Math.sin(t * 6) * .15); ell(g, 0, 0, 45, 45); g.fillStyle = '#ffdf57'; g.fill(); g.stroke();
+    for (const x of [-14, 13]) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, 20); g.arc(x - 6, 20, 6, 0, Math.PI); g.moveTo(x, 20); g.arc(x + 6, 20, 6, Math.PI, 0, true); g.stroke(); }
+    ell(g, 0, -2, 33, 12); g.fillStyle = '#e8467c'; g.fill(); g.stroke(); g.beginPath(); g.moveTo(-31, -1); g.quadraticCurveTo(0, 20, 31, -1); g.fillStyle = '#fff'; g.fill(); g.stroke();
+    for (const x of [-12, -3, 6]) { g.beginPath(); g.moveTo(x, -12); g.lineTo(x + 4, -3); g.stroke(); } ell(g, 21, -5, 4.5, 4.5); g.fillStyle = '#fff'; g.fill(); g.stroke(); ell(g, 22, -5, 1.6, 1.6); g.fillStyle = '#111'; g.fill();
+  } else {
+    ell(g, 0, 0, 45, 45); g.fillStyle = '#2b2a72'; g.fill(); g.stroke(); g.beginPath(); g.arc(-2, 0, 30, -1.25, 1.25, true); g.quadraticCurveTo(-12, 0, 7.5, -28.5); g.fillStyle = '#ffe9a0'; g.fill(); g.stroke();
+    g.fillStyle = '#fff'; for (const [x, y, r] of [[18, -14, 3], [26, 8, 2.2], [12, 10, 2]]) { ell(g, x, y, r, r); g.fill(); }
+  }
+  g.restore();
+}
+let sprites = [];
+function bake(px) { sprites = E.SYM.map((_, s) => { const k = document.createElement('canvas'); k.width = k.height = px; const g = k.getContext('2d'); g.scale(px / 100, px / 100); g.translate(50, 50); icon(g, s); return k; }); }
+
+/* ---------- state machine ---------- */
+let mode = 'idle', reels = E.day.map((s, i) => ({ pos: [4, 19, 8, 27, 13][i], done: true })), night = 0, nightWin = 0, isNight = false, res = null, showT = 0, clock = 0;
+let lake = null, real = true, wait = 0, then = null, auto = false, shown = S.credits, winNow = 0, winShown = 0, drops = [], flash = null, quick = false, pending = [];
+const msg = s => $('msg').textContent = s;
+const strips = () => isNight ? E.night : E.day;
+const after = (t, f) => { wait = t; then = f; };
+function hud() {
+  $('cr').textContent = fmt(shown); $('bt').textContent = fmt(total()); $('wn').textContent = fmt(winShown);
+  const free = mode === 'idle' && !night;
+  $('down').disabled = !free || S.bet === BETS[0]; $('up').disabled = !free || S.bet === BETS.at(-1); $('practice').disabled = !free;
+  const b = $('spin'), lab = mode === 'lake' ? 'Drop line' : mode === 'spin' ? 'Stop' : free && S.credits < total() ? 'Refill' : 'Spin';
+  if (b.textContent !== lab) b.textContent = lab;
+  b.disabled = mode === 'lake' ? lake.state !== 'drift' : mode === 'show' || night > 0 && mode === 'idle';
+}
+function pay(n) { S.credits += n; winNow += n; save(); }
+function press() {
+  wake();
+  if (mode === 'lake') { if (lake.drop()) { sfx.plop(); msg('Down she goes...'); } return; }
+  if (mode === 'spin') { quick = true; return; }
+  if (mode !== 'idle' || night) return;
+  if (S.credits < total()) {
+    if (S.bet > 1 && S.credits >= 20) { S.bet = BETS.filter(b => b * 20 <= S.credits).at(-1); msg('Bet lowered to fit your credits.'); }
+    else { S.credits += 2000; save(); msg('On the house: 2,000 fresh credits.'); }
+    return;
+  }
+  S.credits -= total(); shown = S.credits; save(); winNow = winShown = 0; go();
+}
+function go() {
+  res = E.spin(isNight); mode = 'spin'; showT = 0; quick = false;
+  let seen = 0, extra = 0;
+  reels.forEach((r, i) => {
+    const len = strips()[i].length, from = r.pos % len;
+    if (seen >= 2) extra += .9;             // two lures down: draw it out
+    r.slow = seen >= 2; seen += res.grid[i].filter(x => x === E.LURE).length; r.seen = seen;
+    r.from = from; r.dist = len * (1 + (r.slow ? 1 : 0)) + ((from - res.stops[i]) % len + len) % len;
+    r.T = (calm ? .4 : .85) + i * .24 + extra; r.t = 0; r.done = false; r.kick = 0;
+  });
+  msg(isNight ? `Night spin ${E.NIGHT_SPINS - night + 1} of ${E.NIGHT_SPINS}. Wins pay double.` : 'Reels are running...');
+}
+function settle() {
+  const win = res.pay * S.bet, nexts = [];
+  if (win) {
+    pay(win); if (isNight) nightWin += win;
+    const big = win >= total() * 8, top = res.wins.reduce((a, w) => w.pay > a.pay ? w : a);
+    sfx.win(big); msg(big ? `Big haul! ${fmt(win)} credits` : `${top.n} × ${E.NAME[top.sym]}. You win ${fmt(win)}.`);
+    if (big) { splash(60); flash = { s: 'Big haul!', t: 1.8 }; }
+  } else if (!isNight) msg(res.lures === 2 ? 'Two lures! So close.' : 'Nothing biting. Cast again.');
+  if (res.lures >= 3) nexts.push(() => { sfx.bonus(); flash = { s: 'Gone fishing!', t: 1.9 }; after(2, () => startLake(res.lures, true)); });
+  if (res.moons >= 3) nexts.push(() => { sfx.bonus(); flash = { s: 'Night spins!', t: 1.9 }; msg('8 free spins. Every line win pays double.'); after(2, () => { isNight = true; night = E.NIGHT_SPINS; nightWin = 0; reels.forEach((r, i) => r.pos %= E.night[i].length); res = null; document.body.classList.add('night'); advance(); }); });
+  mode = 'show'; pending = nexts; after(win ? 1.1 : nexts.length ? .7 : .12, advance);
+}
+function advance() {
+  if (pending.length) { mode = 'show'; return pending.shift()(); }
+  if (isNight && res) night--;
+  if (night > 0) { mode = 'show'; return after(.45, go); }
+  if (isNight) { isNight = false; document.body.classList.remove('night'); msg(`Sunrise. Night spins paid ${fmt(nightWin)}.`); res = null; reels.forEach((r, i) => r.pos %= E.day[i].length); }
+  mode = 'idle';
+  if (auto) after(.7, () => { if (auto && mode === 'idle') S.credits >= total() ? press() : setAuto(false); });
+}
+function startLake(casts, forReal) {
+  real = forReal; lake = new E.Lake(casts); mode = 'lake'; $('stage').classList.add('lake'); size();
+  msg(`${casts} casts. Tap to drop your line.`);
+}
+function endLake() {
+  const n = lake.total * total();
+  if (real) { msg(`Day's catch: ${fmt(n)} credits!`); if (isNight) nightWin += n; } else msg(`Practice catch: ${lake.total}× your bet, if it counted.`);
+  splash(50); sfx.win(true); mode = 'show';
+  after(2.2, () => { lake = null; $('stage').classList.remove('lake'); size(); advance(); });
+}
+function lakeEvent(e) {
+  const g = lake.caught;
+  if (e === 'bite') { sfx.bite(); msg('Fish on! Reel it in!'); }
+  if (e === 'snag') { sfx.snag(); msg('Uh oh, that is not a fish...'); }
+  if (e === 'landed') {
+    const n = g.prize * total(), nm = g.k === 'boot' ? 'An old boot' : E.NAME[E.SYM.indexOf(g.k)];
+    if (real) pay(n);
+    if (g.k !== 'boot') { const L = S.log[g.k] ??= { n: 0, best: 0 }; L.n++; L.best = Math.max(L.best, g.lb); save(); }
+    sfx.win(g.prize >= 10); if (g.prize >= 10) splash(40);
+    msg(`${nm}${g.lb ? `, ${g.lb} lb` : ''}: ${g.prize}× bet${real ? ` = ${fmt(n)}` : ''}`);
+    after(1.7, () => { lake.next(); if (lake.state === 'done') endLake(); else msg(`${lake.casts} cast${lake.casts > 1 ? 's' : ''} left. Tap to drop.`); });
+  }
+}
+const splash = n => { if (!calm) for (let i = 0; i < n; i++) drops.push({ x: .5 + (Math.random() - .5) * .3, y: .9, vx: (Math.random() - .5) * .9, vy: -.7 - Math.random() * .9, r: 2 + Math.random() * 5, c: ['#ffdf57', '#8fe3e6', '#fff'][i % 3] }); };
+
+/* ---------- drawing ---------- */
+let W = 1, H = 1;
+function size() {
+  const d = Math.min(devicePixelRatio || 1, 2.5); W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0); if (W) bake(Math.ceil(W / 5 * d));
+}
+function drawReels() {
+  const u = W / 500, hit = new Map(); c.save(); c.scale(u, u);
+  const list = mode === 'spin' || !res ? [] : res.wins, cur = list.length ? list[(showT / .9 | 0) % list.length] : null;
+  if (cur) for (let i = 0; i < cur.n; i++) hit.set(i * 3 + E.LINES[cur.line][i], 1);
+  const spec = s => res && mode !== 'spin' && (s === E.LURE && res.lures > 2 || s === E.MOON && res.moons > 2);
+  reels.forEach((r, i) => {
+    const g = c.createLinearGradient(0, 0, 0, 300); isNight ? (g.addColorStop(0, '#3a3c86'), g.addColorStop(.5, '#7f83c9'), g.addColorStop(1, '#3a3c86')) : (g.addColorStop(0, '#d8c08c'), g.addColorStop(.5, '#fffaf0'), g.addColorStop(1, '#d8c08c'));
+    c.fillStyle = g; c.fillRect(i * 100 + 1.5, 0, 97, 300);
+    if (r.slow && !r.done) { c.fillStyle = `rgba(255,120,40,${.25 + .2 * Math.sin(clock * 14)})`; c.fillRect(i * 100 + 1.5, 0, 97, 300); }
+    const st = strips()[i], p = ((r.pos % st.length) + st.length) % st.length, b = Math.floor(p), kick = r.done ? Math.sin(Math.min(1, r.kick / .16) * Math.PI) * 7 : 0;
+    for (let k = 0; k < 4; k++) {
+      const s = st[(b + k) % st.length], y = (k - p + b) * 100 + kick, on = r.done && (hit.has(i * 3 + k) || spec(s));
+      c.globalAlpha = cur && !on ? .5 : 1;
+      if (on) { c.fillStyle = '#ffe27a'; c.fillRect(i * 100 + 1.5, y, 97, 100); c.save(); c.translate(i * 100 + 50, y + 50); const z = 1 + .06 * Math.sin(clock * 8); c.scale(z, z); icon(c, s, clock); c.restore(); }
+      else c.drawImage(sprites[s], i * 100, y, 100, 100);
+    }
+    c.globalAlpha = 1;
+  });
+  if (cur) {
+    const ln = E.LINES[cur.line]; c.lineJoin = c.lineCap = 'round';
+    for (const [w, col] of [[9, '#2b1a16'], [5, '#ff4f3d']]) { c.lineWidth = w; c.strokeStyle = col; c.globalAlpha = .75; c.beginPath(); ln.forEach((r, i) => c.lineTo(i * 100 + 50, r * 100 + 86)); c.stroke(); }
+    c.globalAlpha = 1;
+  }
+  c.restore();
+}
+function drawLake() {
+  const u = W / 100, sky = 16; c.save(); c.scale(u, u);
+  let g = c.createLinearGradient(0, 0, 0, sky); g.addColorStop(0, isNight ? '#1b1e56' : '#ffc46b'); g.addColorStop(1, isNight ? '#6c4a98' : '#f58a5f'); c.fillStyle = g; c.fillRect(0, 0, 100, sky + 1);
+  ell(c, 80, 11, 6, 6); c.fillStyle = isNight ? '#ffe9a0' : '#fff0b8'; c.fill();
+  c.fillStyle = isNight ? '#2a2358' : '#a3484a'; c.beginPath(); c.moveTo(0, sky); for (let x = 0; x <= 100; x += 2.5) c.lineTo(x, sky - 3 - Math.abs(Math.sin(x * .9)) * 3 - Math.sin(x * .06) * 2); c.lineTo(100, sky); c.fill();
+  c.translate(0, sky);
+  g = c.createLinearGradient(0, 0, 0, 74); g.addColorStop(0, isNight ? '#2c5d93' : '#2fa39d'); g.addColorStop(.5, '#0f5f6b'); g.addColorStop(1, '#062c3a'); c.fillStyle = g; c.fillRect(0, 0, 100, 75);
+  c.fillStyle = '#ffffff12'; for (let i = 0; i < 5; i++) { const x = i * 24 + Math.sin(clock * .3 + i) * 4; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 8, 0); c.lineTo(x - 6, 62); c.lineTo(x - 22, 62); c.fill(); }
+  c.lineCap = 'round'; c.lineWidth = 1.3; for (let i = 0; i < 15; i++) { const x = (i * 37 % 100) + 2, h = 6 + i * 5 % 11, s = Math.sin(clock * 1.4 + i) * 2; c.strokeStyle = i % 2 ? '#1d6d51' : '#2b8559'; c.beginPath(); c.moveTo(x, 74); c.quadraticCurveTo(x - s, 74 - h / 2, x + s, 74 - h); c.stroke(); }
+  c.fillStyle = '#4b3b34'; c.beginPath(); c.moveTo(0, 75); for (let x = 0; x <= 100; x += 5) c.lineTo(x, 72 + Math.sin(x * .4) * 1.1); c.lineTo(100, 75); c.fill();
+  c.strokeStyle = '#ffffff66'; c.lineWidth = .25; for (let i = 0; i < 12; i++) { ell(c, i * 31 % 100, 74 - (clock * 6 + i * 13) % 74, .5 + i % 3 * .25, .5 + i % 3 * .25); c.stroke(); }
+  for (const f of lake.fish) { c.save(); c.translate(f.x, f.y); c.scale(f.dir, 1); fish(c, f.k, E.FISH[f.k].len, clock + f.ph); c.restore(); }
+  const bx = lake.boat, bob = Math.sin(clock * 2) * .5, tip = bx;
+  c.strokeStyle = '#fff'; c.lineWidth = .35; c.beginPath(); c.moveTo(tip, -9 + bob); c.lineTo(tip, lake.hook + (lake.hook ? 0 : 1)); c.stroke();
+  c.save(); c.translate(tip, lake.hook + (lake.hook ? 0 : 1));
+  const k = lake.caught;
+  if (k && lake.state !== 'show') { if (k.k === 'boot') boot(c, 1); else { c.rotate(-Math.PI / 2 + Math.sin(clock * 16) * .14); const L = E.FISH[k.k].len; c.translate(-L * .46, 0); fish(c, k.k, L, clock * 2); } }
+  else { c.strokeStyle = '#ffe9a0'; c.lineWidth = .7; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 2); c.arc(-1.1, 2, 1.1, 0, Math.PI); c.stroke(); ell(c, 0, -.5, 1.2, 1.2); c.fillStyle = '#e8467c'; c.fill(); }
+  c.restore();
+  // boat and angler, rod tip over the line
+  c.save(); c.translate(bx - 13, bob); c.strokeStyle = '#2b1a16'; c.lineWidth = .6; c.lineJoin = 'round';
+  c.save(); c.lineWidth = .7; c.beginPath(); c.moveTo(2, -5); c.quadraticCurveTo(8, -12, 13, -9); c.stroke(); c.restore();
+  box(c, -3.5, -7.5, 5.6, 7, 1.6, '#e2a02b'); c.beginPath(); c.moveTo(-1, -5.5); c.lineTo(3, -4.8); c.lineWidth = 1.9; c.stroke(); c.lineWidth = 1; c.strokeStyle = '#e2a02b'; c.stroke(); c.strokeStyle = '#2b1a16'; c.lineWidth = .6;
+  ell(c, -.4, -9.6, 2.6, 2.6); c.fillStyle = '#c98a63'; c.fill(); c.stroke(); c.beginPath(); c.arc(-.4, -10.2, 2.8, Math.PI, 0); c.lineTo(4.4, -9.8); c.closePath(); c.fillStyle = '#2c8c86'; c.fill(); c.stroke(); ell(c, 1, -9, .35, .35); c.fillStyle = '#111'; c.fill();
+  c.beginPath(); c.moveTo(-11, -2.4); c.lineTo(10.5, -2.4); c.quadraticCurveTo(8, 3, 4, 3); c.lineTo(-9, 3); c.closePath(); c.fillStyle = '#d9382b'; c.fill(); c.stroke(); c.fillStyle = '#fff1cf'; c.fillRect(-10, -1, 19, 1);
+  c.restore();
+  if (k && lake.state === 'show') {
+    c.save(); c.translate(50, 34); box(c, -36, -18, 72, 36, 4, '#fff1cf'); c.translate(0, -5);
+    if (k.k === 'boot') boot(c, 2.2); else fish(c, k.k, k.k === 'sunfish' ? 32 : 52, clock);
+    c.translate(0, 19); c.textAlign = 'center'; c.fillStyle = '#d9382b'; c.font = '400 8px "Titan One",Impact,sans-serif'; c.fillText(`${k.prize}× bet`, 0, 0); c.restore();
+  }
+  c.translate(0, -sky); for (let i = 0; i < lake.casts; i++) { c.save(); c.translate(5 + i * 6.5, 6); c.lineWidth = .4; c.strokeStyle = '#2b1a16'; bobber(c, 2.1); c.restore(); }
+  c.restore();
+}
+function boot(g, z) { g.save(); g.scale(z, z); g.lineWidth = .5; g.strokeStyle = '#2b1a16'; g.beginPath(); g.moveTo(-3, -4); g.lineTo(1, -4); g.lineTo(1.3, .5); g.quadraticCurveTo(6, .8, 5.6, 4); g.lineTo(-3, 4); g.closePath(); g.fillStyle = '#86603f'; g.fill(); g.stroke(); g.fillStyle = '#2b1a16'; g.fillRect(-3, 3.4, 8.6, 1); g.restore(); }
+
+/* ---------- loop ---------- */
+let last = 0, coinT = 0;
+function frame(now) {
+  const dt = Math.min(.04, (now - last) / 1000 || 0); last = now; clock += dt; showT += dt;
+  if (wait > 0 && (wait -= dt) <= 0) { const f = then; then = null; f && f(); }
+  if (mode === 'spin') {
+    reels.forEach((r, i) => {
+      if (r.done) return;
+      const b = Math.floor(r.pos); r.t += dt * (quick ? 3 : 1);
+      const x = Math.min(1, r.t / r.T); r.pos = r.from - r.dist * (1 - (1 - x) ** 1.7) + strips()[i].length * 4;
+      if (Math.floor(r.pos) !== b && i === reels.findIndex(q => !q.done)) sfx.tick();
+      if (x === 1) { r.done = true; r.pos = res.stops[i]; r.kick = 0; sfx.stop(i); if (res.grid[i].includes(E.LURE)) sfx.lure(r.seen); }
+    });
+    if (reels.every(r => r.done)) { showT = 0; settle(); }
+  }
+  reels.forEach(r => r.kick = (r.kick || 0) + dt);
+  if (lake) { music(dt); for (let i = 0; i < 2; i++) { const e = lake.step(dt / 2); if (e) lakeEvent(e); } }
+  // counters roll up
+  if (shown !== S.credits) { const d = S.credits - shown; shown = Math.abs(d) < 2 ? S.credits : shown + d * Math.min(1, dt * 6); if ((coinT -= dt) < 0 && d > 2) { coinT = .06; sfx.coin(); } }
+  if (winShown !== winNow) { const d = winNow - winShown; winShown = Math.abs(d) < 2 ? winNow : winShown + d * Math.min(1, dt * 6); }
+  if (W) {
+    c.clearRect(0, 0, W, H); lake ? drawLake() : drawReels();
+    drops = drops.filter(d => { d.vy += 1.8 * dt; d.x += d.vx * dt; d.y += d.vy * dt; ell(c, d.x * W, d.y * H, d.r, d.r); c.fillStyle = d.c; c.fill(); return d.y < 1.1; });
+    if (flash && (flash.t -= dt) > 0) { c.save(); c.translate(W / 2, H / 2); c.rotate(-.06); c.font = `400 ${W * .115}px "Titan One",Impact,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = W * .035; c.strokeStyle = '#8f1d16'; c.strokeText(flash.s, 0, 0); c.fillStyle = '#ffdf57'; c.fillText(flash.s, 0, 0); c.restore(); } else flash = null;
+  }
+  hud(); requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+const setAuto = v => { auto = v; $('auto').setAttribute('aria-pressed', v); };
+const step = d => { S.bet = BETS[Math.max(0, Math.min(BETS.length - 1, BETS.indexOf(S.bet) + d))]; save(); };
+const snd = () => { $('bSnd').textContent = S.sound ? 'Sound on' : 'Sound off'; $('bSnd').setAttribute('aria-pressed', S.sound); };
+$('spin').onclick = press; cv.onpointerdown = () => { if (mode === 'lake') press(); };
+$('up').onclick = () => step(1); $('down').onclick = () => step(-1);
+$('auto').onclick = () => { setAuto(!auto); if (auto && mode === 'idle') press(); };
+$('bSnd').onclick = () => { S.sound = !S.sound; wake(); snd(); save(); };
+const cell = s => { const k = document.createElement('canvas'); k.width = 210; k.height = 156; const g = k.getContext('2d'); g.translate(105, 78); g.scale(1.6, 1.6); icon(g, s); return k; };
+const row = (s, a, b) => { const d = document.createElement('div'), x = document.createElement('span'), y = document.createElement('span'); d.className = 'row'; x.textContent = a; y.textContent = b; d.append(cell(s), x, y); return d; };
+$('bPay').onclick = () => { setAuto(false); $('pays').replaceChildren(...E.PAY.map((p, s) => row(s, E.NAME[s], `${p[2]} / ${p[1]} / ${p[0]}`))); $('dPay').showModal(); $('dPay').scrollTop = 0; };
+$('bLog').onclick = () => { setAuto(false); $('log').replaceChildren(...[0, 1, 2, 3, 4].map(s => { const L = S.log[E.SYM[s]]; return row(s, E.NAME[s], L ? `${L.n} caught, best ${L.best} lb` : 'Not yet'); })); $('dLog').showModal(); };
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('practice').onclick = () => { $('dPay').close(); wake(); res = null; winNow = winShown = 0; startLake(3, false); };
+addEventListener('keydown', e => { if (e.code === 'Space' && !document.querySelector('dialog[open]')) { e.preventDefault(); if (!e.repeat) press(); } });
+addEventListener('keyup', e => { if (e.code === 'Space' && !document.querySelector('dialog[open]')) e.preventDefault(); });
+const ro = new ResizeObserver(size); ro.observe(cv);
+document.fonts?.load('20px "Titan One"').then(size, () => {});
+snd(); size(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
